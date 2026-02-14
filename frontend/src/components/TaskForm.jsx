@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { fetchUsersApi } from "../api/userApi";
 
 export default function TaskForm({
   initialValues,
@@ -35,6 +36,42 @@ export default function TaskForm({
     dueDate: initialValues.dueDate ? initialValues.dueDate.slice(0, 10) : "",
     userId: initialValues.userId || "",
   });
+
+  const [users, setUsers] = useState([]);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [usersError, setUsersError] = useState("");
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    let active = true;
+    const loadUsers = async () => {
+      setUsersLoading(true);
+      setUsersError("");
+      try {
+        const res = await fetchUsersApi({
+          page: 1,
+          limit: 100,
+          sortBy: "name",
+          order: "asc",
+        });
+        if (active) setUsers(res.data || []);
+      } catch (err) {
+        if (active) {
+          setUsersError(
+            err?.response?.data?.message ||
+              err?.message ||
+              "Failed to load users",
+          );
+        }
+      } finally {
+        if (active) setUsersLoading(false);
+      }
+    };
+    loadUsers();
+    return () => {
+      active = false;
+    };
+  }, [isAdmin]);
 
   const change = (e) =>
     setForm((p) => ({ ...p, [e.target.name]: e.target.value }));
@@ -142,17 +179,42 @@ export default function TaskForm({
                   <i className="bi bi-person-circle me-2"></i>
                   Assign to User (optional)
                 </label>
-                <input
-                  className="form-control"
+                <select
+                  className="form-select"
                   name="userId"
                   value={form.userId}
                   onChange={change}
-                  placeholder="Enter User ID to assign task"
-                />
-                <div className="form-text">
-                  <i className="bi bi-info-circle me-1"></i>
-                  Leave empty to assign to yourself by default
-                </div>
+                  disabled={usersLoading}
+                >
+                  <option value="">Assign to me (default)</option>
+                  {usersLoading && (
+                    <option value="" disabled>
+                      Loading users...
+                    </option>
+                  )}
+                  {!usersLoading && users.length === 0 && (
+                    <option value="" disabled>
+                      No users available
+                    </option>
+                  )}
+                  {users.map((u) => (
+                    <option key={u._id} value={u._id}>
+                      {u.name} — {u.email}
+                    </option>
+                  ))}
+                </select>
+                {usersError && (
+                  <div className="form-text text-danger">
+                    <i className="bi bi-exclamation-triangle me-1"></i>
+                    {usersError}
+                  </div>
+                )}
+                {!usersError && (
+                  <div className="form-text">
+                    <i className="bi bi-info-circle me-1"></i>
+                    Leave empty to assign to yourself by default
+                  </div>
+                )}
               </div>
             )}
 
